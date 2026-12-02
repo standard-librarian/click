@@ -28,6 +28,9 @@ Unreleased
   keyword arguments like `color`. {issue}`2110` {pr}`3896`
 - Help pages no longer break a line within a hyphenated word, like an option
   name, or within a long word. {issue}`3362` {pr}`3902`
+- With `show_envvar=True`, {meth}`Option.get_error_hint` now includes the
+  environment variable derived from `auto_envvar_prefix` when no explicit
+  `envvar` is set, matching help output. {issue}`3914`
 
 ## Version 8.5.1
 

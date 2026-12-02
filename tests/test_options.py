@@ -1199,6 +1199,109 @@ def test_missing_envvar_sequence(runner, envvar, expected):
     assert f"Error: Missing option {expected}." in result.output
 
 
+@pytest.mark.parametrize(
+    ("option_kwargs", "auto_envvar_prefix", "expected"),
+    [
+        (
+            {"show_envvar": True},
+            "MYAPP",
+            "'--port' (env var: 'MYAPP_PORT')",
+        ),
+        (
+            {"envvar": "", "show_envvar": True},
+            "MYAPP",
+            "'--port' (env var: 'MYAPP_PORT')",
+        ),
+        (
+            {"envvar": [], "show_envvar": True},
+            "MYAPP",
+            "'--port' (env var: 'MYAPP_PORT')",
+        ),
+        (
+            {"envvar": "CUSTOM_PORT", "show_envvar": True},
+            "MYAPP",
+            "'--port' (env var: 'CUSTOM_PORT')",
+        ),
+        (
+            {"show_envvar": True, "allow_from_autoenv": False},
+            "MYAPP",
+            "'--port'",
+        ),
+        (
+            {"show_envvar": False},
+            "MYAPP",
+            "'--port'",
+        ),
+        (
+            {"show_envvar": True},
+            None,
+            "'--port'",
+        ),
+    ],
+)
+def test_missing_envvar_auto_prefix(
+    runner, option_kwargs, auto_envvar_prefix, expected
+):
+    option = click.Option(["--port"], required=True, **option_kwargs)
+    cli = click.Command("cli", params=[option])
+    result = runner.invoke(cli, auto_envvar_prefix=auto_envvar_prefix)
+    assert result.exit_code == 2
+    assert f"Error: Missing option {expected}." in result.output
+
+
+@pytest.mark.parametrize(
+    ("args", "env"),
+    [
+        (["--port", "abc"], None),
+        ([], {"MYAPP_PORT": "abc"}),
+    ],
+)
+def test_bad_parameter_envvar_auto_prefix(runner, args, env):
+    @click.command()
+    @click.option("--port", type=int, show_envvar=True)
+    def cli(port):
+        pass
+
+    result = runner.invoke(cli, args, env=env, auto_envvar_prefix="MYAPP")
+    assert result.exit_code == 2
+    assert (
+        "Error: Invalid value for '--port' (env var: 'MYAPP_PORT'):"
+        " 'abc' is not a valid integer."
+    ) in result.output
+
+
+def test_missing_envvar_auto_prefix_subcommand(runner):
+    @click.group()
+    def cli():
+        pass
+
+    @cli.command()
+    @click.option("--port", required=True, show_envvar=True)
+    def run_server(port):
+        pass
+
+    result = runner.invoke(cli, ["run-server"], auto_envvar_prefix="MYAPP")
+    assert result.exit_code == 2
+    assert (
+        "Error: Missing option '--port' (env var: 'MYAPP_RUN_SERVER_PORT')."
+        in result.output
+    )
+
+
+def test_option_get_error_hint_envvar_edge_cases():
+    opt_auto = click.Option(["--port"], show_envvar=True)
+    assert opt_auto.get_error_hint(None) == "'--port'"
+
+    opt_explicit = click.Option(["--port"], envvar="CUSTOM_PORT", show_envvar=True)
+    assert opt_explicit.get_error_hint(None) == "'--port' (env var: 'CUSTOM_PORT')"
+
+    opt_unnamed = click.Option(["--port"], show_envvar=True)
+    opt_unnamed.name = None  # type: ignore[assignment]
+    cli = click.Command("cli", params=[opt_unnamed])
+    ctx = click.Context(cli, auto_envvar_prefix="MYAPP")
+    assert opt_unnamed.get_error_hint(ctx) == "'--port'"
+
+
 def test_case_insensitive_choice(runner):
     @click.command()
     @click.option("--foo", type=click.Choice(["Orange", "Apple"], case_sensitive=False))
